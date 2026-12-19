@@ -2236,10 +2236,9 @@ void CannedMessageModule::drawFrame(OLEDDisplay *display, OLEDDisplayUiState *st
             int rowHeight = getRowHeightForEmoteText(msg, baseRowSpacing);
             bool _highlight = (msgIdx == currentMessageIndex);
 
-            // Vertically center based on rowHeight
-            int textYOffset = (rowHeight - FONT_HEIGHT_SMALL) / 2;
-
 #ifdef USE_EINK
+            // Vertically center based on rowHeight
+            [[maybe_unused]] int textYOffset = (rowHeight - FONT_HEIGHT_SMALL) / 2;
             int nextX = x + BASEUI_BODY_LR_MARGIN + (_highlight ? 12 : 0);
             if (_highlight)
                 display->drawString(x + BASEUI_BODY_LR_MARGIN, lineY + textYOffset, ">");

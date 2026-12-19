@@ -659,7 +659,7 @@ void RadioLibInterface::onNotify(uint32_t notification)
             // An old bare preamble is noise or LoRa we cannot decode; the CAD below judges the channel instead.
             const bool peek = !clear && sendingPacket == NULL && preambleHoldPeekable();
             // Snapshotted: the scan below can age the hold out, and the log would then read the cleared stamp.
-            const uint32_t peekHoldStart = peek ? preambleHoldStart : 0;
+            [[maybe_unused]] const uint32_t peekHoldStart = peek ? preambleHoldStart : 0;
             if (!clear && !peek) {
                 setTransmitDelay(); // currently Rx/Tx-ing: reset random delay
             } else {

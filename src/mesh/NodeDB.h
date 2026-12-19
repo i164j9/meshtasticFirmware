@@ -322,6 +322,19 @@ struct PackedEnvironmentMetrics {
     bool unpack(meshtastic_EnvironmentMetrics &out) const;
 };
 
+#ifndef USERPREFS_NODEDB_RETENTION_HOURS
+#define USERPREFS_NODEDB_RETENTION_HOURS 0
+#endif
+
+static_assert(USERPREFS_NODEDB_RETENTION_HOURS == 0 || USERPREFS_NODEDB_RETENTION_HOURS >= 24,
+              "USERPREFS_NODEDB_RETENTION_HOURS must be 0 or at least 24");
+static_assert(USERPREFS_NODEDB_RETENTION_HOURS <= UINT32_MAX / 3600, "USERPREFS_NODEDB_RETENTION_HOURS is too large");
+#ifdef PIO_UNIT_TESTING
+static constexpr uint32_t NODEDB_RETENTION_SECS = 0;
+#else
+static constexpr uint32_t NODEDB_RETENTION_SECS = USERPREFS_NODEDB_RETENTION_HOURS * 3600U;
+#endif
+
 class NodeDB
 {
     // NodeNum provisionalNodeNum; // if we are trying to find a node num this is our current attempt
@@ -758,6 +771,7 @@ class NodeDB
     uint32_t lastFullEvictionMs = 0; // when we last evicted to admit a new node, once the db is full
     uint32_t lastBackupAttempt = 0;  // when we last tried a backup automatically or manually
     uint32_t lastSort = 0;           // When last sorted the nodeDB
+    uint32_t lastRetentionCleanup = 0;
 
     bool nodeDatabaseDirty = false; // nodes.proto is behind the in-memory db
     void stampRfHear(meshtastic_NodeInfoLite *info, const meshtastic_MeshPacket &mp);
@@ -812,12 +826,12 @@ class NodeDB
     friend class MockNodeDB;
 #endif
 
-    /// purge db entries without user info
-    void cleanupMeshDB();
+    /// Purge entries without user info and, when configured, expired entries.
+    bool cleanupMeshDB(uint32_t now = UINT32_MAX, uint32_t retentionSecs = NODEDB_RETENTION_SECS);
 
     /// Trim each satellite map down to MAX_SATELLITE_NODES, dropping the
     /// stalest entries (used after loading files written before the cap, or by
-    /// a build with a larger cap). Returns true iff anything was trimmed.
+    /// a build with a larger cap). Returns true if anything was trimmed.
     bool enforceSatelliteCaps();
 
     /// Node-DB self-care; call only once identity is established (getNodeNum()

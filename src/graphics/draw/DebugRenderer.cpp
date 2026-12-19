@@ -297,7 +297,6 @@ void drawLoRaFocused(OLEDDisplay *display, OLEDDisplayUiState *state, int16_t x,
         int chutil_bar_height = (currentResolution == ScreenResolution::High) ? 12 : 7;
         int extraoffset = (currentResolution == ScreenResolution::High) ? 6 : 3;
         int chutil_percent = airTime->channelUtilizationPercent();
-        const int raw_chutil_percent = chutil_percent;
 
         int centerofscreen = SCREEN_WIDTH / 2;
         int total_line_content_width =
@@ -339,6 +338,7 @@ void drawLoRaFocused(OLEDDisplay *display, OLEDDisplayUiState *state, int16_t x,
         // Fill progress
         if (fillRight > 0) {
 #if GRAPHICS_TFT_COLORING_ENABLED
+            const int raw_chutil_percent = airTime->channelUtilizationPercent();
             uint16_t UtilizationFillColor = TFTPalette::Good;
             if (raw_chutil_percent >= 60) {
                 UtilizationFillColor = TFTPalette::Bad;

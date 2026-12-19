@@ -530,6 +530,18 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #ifndef HAS_BLUETOOTH
 #define HAS_BLUETOOTH 0
 #endif
+#ifndef DEFAULT_BLUETOOTH_DISABLED
+#if defined(T_DECK) || defined(T_WATCH_S3) || defined(UNPHONE) || defined(PICOMPUTER_S3) || defined(SENSECAP_INDICATOR)
+#define DEFAULT_BLUETOOTH_DISABLED HAS_TFT
+#elif defined(ELECROW_PANEL) || defined(HELTEC_V4_TFT) || defined(HELTEC_V4_R8_TFT) || defined(RAK_WISMESH_TAP_V2) ||            \
+    defined(ELECROW_ThinkNode_M9)
+#define DEFAULT_BLUETOOTH_DISABLED HAS_TFT
+#elif defined(SEEED_WIO_TRACKER_L2) || defined(SEEED_MESHPAGER_X2) || defined(T_WATCH_ULTRA)
+#define DEFAULT_BLUETOOTH_DISABLED HAS_TFT
+#else
+#define DEFAULT_BLUETOOTH_DISABLED 0
+#endif
+#endif
 #ifndef USE_TFTDISPLAY
 #define USE_TFTDISPLAY 0
 #endif

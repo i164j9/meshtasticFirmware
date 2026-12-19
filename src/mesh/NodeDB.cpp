@@ -605,7 +605,7 @@ NodeDB::NodeDB()
     LOG_INFO("Init NodeDB");
     rebootObserver.observe(&notifyReboot);
     loadFromDisk();
-    cleanupMeshDB();
+    nodeDatabaseDirty = cleanupMeshDB();
 
     uint32_t devicestateCRC = crc32Buffer(&devicestate, sizeof(devicestate));
     uint32_t nodeDatabaseCRC = crc32Buffer(&nodeDatabase, sizeof(nodeDatabase));
@@ -1378,10 +1378,7 @@ void NodeDB::installDefaultConfig(bool preserveKey = false)
     resetRadioConfig(true); // This also triggers NodeInfo/Position requests since we're fresh
     strncpy(config.network.ntp_server, "meshtastic.pool.ntp.org", 32);
 
-#if (defined(T_DECK) || defined(T_WATCH_S3) || defined(UNPHONE) || defined(PICOMPUTER_S3) || defined(SENSECAP_INDICATOR) ||      \
-     defined(ELECROW_PANEL) || defined(HELTEC_V4_TFT) || defined(HELTEC_V4_R8_TFT) || defined(RAK_WISMESH_TAP_V2) ||             \
-     defined(ELECROW_ThinkNode_M9) || defined(SEEED_WIO_TRACKER_L2) || defined(SEEED_MESHPAGER_X2) || defined(T_WATCH_ULTRA)) && \
-    HAS_TFT
+#if DEFAULT_BLUETOOTH_DISABLED
     // switch BT off by default; use TFT programming mode or hotkey to enable
     config.bluetooth.enabled = false;
 #else
@@ -2288,7 +2285,7 @@ bool NodeDB::enforceSatelliteCaps()
         const size_t before = map.size();
         // Orphans (key with no hot-table owner) only ever arrive from disk, and the
         // cap paths never reclaim them because they fire above the cap, not at it.
-        const size_t orphans = std::erase_if(map, [&hotNums, self](const auto &entry) {
+        [[maybe_unused]] const size_t orphans = std::erase_if(map, [&hotNums, self](const auto &entry) {
             return entry.first != self && !std::binary_search(hotNums.begin(), hotNums.end(), entry.first);
         });
         while (map.size() > MAX_SATELLITE_NODES) {
@@ -2365,15 +2362,21 @@ static_assert(_meshtastic_Config_DeviceConfig_Role_MAX <= WARM_ROLE_MASK,
               "device role no longer fits the 4-bit warm metadata field");
 #endif // WARM_NODE_COUNT > 0
 
-void NodeDB::cleanupMeshDB()
+bool NodeDB::cleanupMeshDB(uint32_t now, uint32_t retentionSecs)
 {
-    int newPos = 0, removed = 0;
+    if (retentionSecs && now == UINT32_MAX)
+        now = getValidTime(RTCQuality::RTCQualityDevice);
+
+    int newPos = 0, removed = 0, expired = 0;
+    const NodeNum self = getNodeNum();
     for (int i = 0; i < numMeshNodes; i++) {
         meshtastic_NodeInfoLite &n = meshNodes->at(i);
+        const bool retentionExpired = retentionSecs && now && n.num != self && !nodeInfoLiteIsProtected(&n) && n.last_heard &&
+                                      n.last_heard <= now && now - n.last_heard >= retentionSecs;
         // Keep ignored (blocked) nodes even without user info: a block set by
         // bare node ID has no NodeInfo and would otherwise be purged here,
         // silently dropping the block.
-        if (nodeInfoLiteHasUser(&n) || nodeInfoLiteIsIgnored(&n)) {
+        if ((nodeInfoLiteHasUser(&n) || nodeInfoLiteIsIgnored(&n)) && !retentionExpired) {
             if (n.public_key.size > 0) {
                 if (memfll(n.public_key.bytes, 0, n.public_key.size)) {
                     n.public_key.size = 0;
@@ -2384,26 +2387,58 @@ void NodeDB::cleanupMeshDB()
             else
                 newPos++;
         } else {
-            // No user info - drop this node and its satellites
+            // Drop this node and its satellites.
             const NodeNum gone = n.num;
             if (gone) {
 #if WARM_NODE_COUNT > 0
-                // Keep any key we learned (e.g. via a DM before the NodeInfo
-                // exchange completed) rather than losing it with the purge.
-                if (n.public_key.size == 32)
+                // Keep incomplete identities warm, but fully forget expired nodes.
+                if (!retentionExpired && n.public_key.size == 32)
                     warmStore.absorb(gone, n.last_heard, n.public_key.bytes, n.role, warmProtectedCategory(n),
                                      nodeInfoLiteHasXeddsaSigned(&n));
+                else if (retentionExpired)
+                    warmStore.remove(gone);
 #endif
 
                 eraseNodeSatellites(gone);
+#if HAS_TRAFFIC_MANAGEMENT
+                if (retentionExpired && trafficManagementModule)
+                    trafficManagementModule->purgeNode(gone);
+#endif
             }
             removed++;
+            if (retentionExpired)
+                expired++;
         }
     }
     numMeshNodes -= removed;
     std::fill(nodeDatabase.nodes.begin() + numMeshNodes, nodeDatabase.nodes.begin() + numMeshNodes + removed,
               meshtastic_NodeInfoLite());
-    LOG_DEBUG("cleanupMeshDB purged %d entries", removed);
+
+#if WARM_NODE_COUNT > 0
+    int warmExpired = 0;
+    if (retentionSecs && now) {
+        for (size_t i = 0; i < warmStore.capacity(); i++) {
+            const WarmNodeEntry *entry = warmStore.entryAt(i);
+            if (!entry || entry->num == self || warmProtOf(*entry) == static_cast<uint8_t>(WarmProtected::Flag))
+                continue;
+            const uint32_t lastHeard = warmTimeOf(*entry);
+            if (lastHeard && lastHeard <= now && now - lastHeard >= retentionSecs) {
+                const NodeNum gone = entry->num;
+                warmStore.remove(gone);
+#if HAS_TRAFFIC_MANAGEMENT
+                if (trafficManagementModule)
+                    trafficManagementModule->purgeNode(gone);
+#endif
+                warmExpired++;
+            }
+        }
+    }
+#else
+    constexpr int warmExpired = 0;
+#endif
+
+    LOG_DEBUG("cleanupMeshDB purged %d entries (%d expired), %d expired warm entries", removed, expired, warmExpired);
+    return removed > 0 || warmExpired > 0;
 }
 
 void NodeDB::installDefaultDeviceState()
@@ -4047,6 +4082,16 @@ static bool isStorageLocked()
 
 void NodeDB::saveNodeDatabaseIfDirty()
 {
+    if constexpr (NODEDB_RETENTION_SECS > 0) {
+        if (Throttle::hasElapsed(lastRetentionCleanup, 60UL * ONE_MINUTE_MS)) {
+            lastRetentionCleanup = Time::getMillis();
+            if (cleanupMeshDB()) {
+                nodeDatabaseDirty = true;
+                notifyObservers(true);
+            }
+        }
+    }
+
     // Single attempt; shares updateUser()'s once-a-minute budget, so the write rate is unchanged.
     if (!nodeDatabaseDirty || isStorageLocked() || Throttle::isWithinTimespanMs(lastNodeDbSave, ONE_MINUTE_MS))
         return;

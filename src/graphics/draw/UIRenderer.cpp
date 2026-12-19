@@ -1496,8 +1496,6 @@ void UIRenderer::drawDeviceFocused(OLEDDisplay *display, OLEDDisplayUiState *sta
     if (!config.bluetooth.enabled) {
         extraoffset = (currentResolution == ScreenResolution::High) ? 6 : 1;
     }
-    const int raw_chutil_percent = chutil_percent;
-
     // Center the row; with BT disabled reserve the width of the extra "BT off" indicator.
     int starting_position =
         (SCREEN_WIDTH - chUtil_width - chutil_bar_width - extraoffset - display->getStringWidth(chUtilPercentage));
@@ -1521,6 +1519,7 @@ void UIRenderer::drawDeviceFocused(OLEDDisplay *display, OLEDDisplayUiState *sta
     // Fill progress
     if (fillRight > 0) {
 #if GRAPHICS_TFT_COLORING_ENABLED
+        const int raw_chutil_percent = chutil_percent;
         uint16_t UtilizationFillColor = TFTPalette::Good;
         if (raw_chutil_percent >= 60) {
             UtilizationFillColor = TFTPalette::Bad;
@@ -2396,10 +2395,8 @@ void UIRenderer::drawNavigationBar(OLEDDisplay *display, OLEDDisplayUiState *sta
 
     // Right arrow
     if (navBarVisible && pageEnd < totalIcons) {
-        int baseX = rectX + rectWidth + offset;
-        int regionX = baseX;
-
 #if GRAPHICS_TFT_COLORING_ENABLED
+        int regionX = rectX + rectWidth + offset;
         registerTFTColorRegion(TFTColorRole::NavigationArrow, regionX, top, maxW, halfH);
 #endif
 
@@ -2408,10 +2405,8 @@ void UIRenderer::drawNavigationBar(OLEDDisplay *display, OLEDDisplayUiState *sta
 
     // Left arrow
     if (navBarVisible && pageStart > 0) {
-        int baseX = rectX - offset - 1;
-        int regionX = baseX - maxW + 1;
-
 #if GRAPHICS_TFT_COLORING_ENABLED
+        int regionX = rectX - offset - maxW;
         registerTFTColorRegion(TFTColorRole::NavigationArrow, regionX, top, maxW, halfH);
 #endif
 

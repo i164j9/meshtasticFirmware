@@ -155,8 +155,9 @@ int32_t RepeatScalingModule::lookupNotedPortnum(NodeNum sender, PacketId id) con
 
 int32_t RepeatScalingModule::resolvePortnum(const meshtastic_MeshPacket *p) const
 {
-    return (p->which_payload_variant == meshtastic_MeshPacket_decoded_tag) ? p->decoded.portnum
-                                                                           : lookupNotedPortnum(p->from, p->id);
+    if (p->which_payload_variant == meshtastic_MeshPacket_decoded_tag)
+        return static_cast<int32_t>(p->decoded.portnum);
+    return lookupNotedPortnum(p->from, p->id);
 }
 
 bool RepeatScalingModule::shouldCancelDupe(const meshtastic_MeshPacket *p)

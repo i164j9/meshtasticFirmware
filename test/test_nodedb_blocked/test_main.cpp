@@ -1,5 +1,8 @@
-// Tests for the NodeDB hot-store migration and favourite/ignored (blocked)
-// retention paths - src/mesh/NodeDB.cpp.
+// Tests NodeDB migration, protected-node retention, and cleanupMeshDB() in src/mesh/NodeDB.cpp.
+// Cleanup must forget ordinary identities at the configured age boundary without treating unknown
+// or future timestamps as stale, and must preserve self and user-protected nodes. These cases guard
+// against destructive cleanup when wall-clock data is unavailable and against retaining stale PKI
+// identities in the warm tier after their hot rows are removed.
 #include "MeshTypes.h" // BEFORE TestUtil.h - provides WARM_NODE_COUNT / MAX_NUM_NODES via mesh-pb-constants.h
 #include "TestUtil.h"
 #include <unity.h>
@@ -28,7 +31,7 @@ class NodeDBTestShim : public NodeDB
 {
   public:
     void runDemote() { demoteOldestHotNodesToWarm(); }
-    void runCleanup() { cleanupMeshDB(); }
+    bool runCleanup(uint32_t now = UINT32_MAX, uint32_t retentionSecs = 0) { return cleanupMeshDB(now, retentionSecs); }
     void stampUntrusted(NodeNum num, uint32_t uptimeSecs) { recordHeardWhileClockUntrusted(num, uptimeSecs); }
 
     // Read back the role + protected category the warm tier cached for a node.
@@ -44,6 +47,10 @@ class NodeDBTestShim : public NodeDB
     // The warm tier outlives setUp() (and a prior run's warm.dat), so a test that
     // asserts on a warm row has to start from an empty one.
     void clearWarm() { warmStore.clear(); }
+    bool warmAbsorb(NodeNum num, uint32_t lastHeard, uint8_t protectedCat = 0)
+    {
+        return warmStore.absorb(num, lastHeard, nullptr, 0, protectedCat);
+    }
 
     // keySize < 32 seeds a partial key, as a truncated/short NodeInfo would leave behind.
     void push(NodeNum num, uint32_t lastHeard, bool favorite, bool ignored, bool withUser, bool withKey,
@@ -282,6 +289,66 @@ static void test_ignored_survivesEvictionAndCleanup(void)
     TEST_ASSERT_NULL(db->getMeshNode(5001));     // ordinary no-user node purged
 }
 
+static void test_retentionCleanup_expiresAtBoundaryAndPreservesProtectedNodes(void)
+{
+    constexpr uint32_t day = 24 * 60 * 60;
+    constexpr uint32_t now = 10 * day;
+    constexpr NodeNum stale = 0x5100;
+    constexpr NodeNum boundary = 0x5101;
+    constexpr NodeNum fresh = 0x5102;
+    constexpr NodeNum unknown = 0x5103;
+    constexpr NodeNum future = 0x5104;
+    constexpr NodeNum favorite = 0x5105;
+    constexpr NodeNum ignored = 0x5106;
+
+    const NodeNum self = db->getNodeNum();
+    db->push(self, now - day, false, false, true, true);
+    db->push(stale, now - day - 1, false, false, true, true);
+    db->push(boundary, now - day, false, false, true, true);
+    db->push(fresh, now - day + 1, false, false, true, true);
+    db->push(unknown, 0, false, false, true, true);
+    db->push(future, now + 1, false, false, true, true);
+    db->push(favorite, now - day, true, false, true, true);
+    db->push(ignored, now - day, false, true, true, true);
+
+    TEST_ASSERT_TRUE(db->runCleanup(now, day));
+    TEST_ASSERT_NULL(db->getMeshNode(stale));
+    TEST_ASSERT_NULL(db->getMeshNode(boundary));
+    TEST_ASSERT_FALSE(warmHasKey(stale));
+    TEST_ASSERT_FALSE(warmHasKey(boundary));
+    TEST_ASSERT_NOT_NULL(db->getMeshNode(fresh));
+    TEST_ASSERT_NOT_NULL(db->getMeshNode(unknown));
+    TEST_ASSERT_NOT_NULL(db->getMeshNode(future));
+    TEST_ASSERT_NOT_NULL(db->getMeshNode(favorite));
+    TEST_ASSERT_NOT_NULL(db->getMeshNode(ignored));
+    TEST_ASSERT_NOT_NULL(db->getMeshNode(self));
+}
+
+static void test_retentionCleanup_requiresTrustedTimeAndPurgesWarmTier(void)
+{
+    constexpr uint32_t day = 24 * 60 * 60;
+    constexpr uint32_t now = 10 * day;
+    constexpr NodeNum staleHot = 0x5200;
+    constexpr NodeNum staleWarm = 0x5201;
+    constexpr NodeNum protectedWarm = 0x5202;
+
+    db->seedSelf();
+    db->push(staleHot, now - day, false, false, true, true);
+    TEST_ASSERT_TRUE(db->warmAbsorb(staleWarm, now - day));
+    TEST_ASSERT_TRUE(db->warmAbsorb(protectedWarm, now - day, static_cast<uint8_t>(WarmProtected::Flag)));
+
+    TEST_ASSERT_FALSE(db->runCleanup(0, day));
+    TEST_ASSERT_NOT_NULL(db->getMeshNode(staleHot));
+    WarmNodeEntry warmEntry = {};
+    TEST_ASSERT_TRUE(db->warmTake(staleWarm, warmEntry));
+    TEST_ASSERT_TRUE(db->warmAbsorb(staleWarm, now - day));
+
+    TEST_ASSERT_TRUE(db->runCleanup(now, day));
+    TEST_ASSERT_NULL(db->getMeshNode(staleHot));
+    TEST_ASSERT_FALSE(db->warmTake(staleWarm, warmEntry));
+    TEST_ASSERT_TRUE(db->warmTake(protectedWarm, warmEntry));
+}
+
 // Protected-node cap: at most MAX_NUM_NODES-2 nodes may be protected, so >=2
 // evictable slots always remain. setProtectedFlag refuses once the cap is hit.
 static void test_protectedCap_refusesBeyondLimit(void)
@@ -446,6 +513,8 @@ NDB_TEST_ENTRY void setup()
     RUN_TEST(test_eviction_preservesFavorite);
     RUN_TEST(test_eviction_prefersCurrentBootStampOverPost2038Epoch);
     RUN_TEST(test_ignored_survivesEvictionAndCleanup);
+    RUN_TEST(test_retentionCleanup_expiresAtBoundaryAndPreservesProtectedNodes);
+    RUN_TEST(test_retentionCleanup_requiresTrustedTimeAndPurgesWarmTier);
     RUN_TEST(test_protectedCap_refusesBeyondLimit);
     RUN_TEST(test_removeNodeByNum_absentNodeOnFullDb);
     RUN_TEST(test_removeNodeByNum_presentNodeOnFullDb);

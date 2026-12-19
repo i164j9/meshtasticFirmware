@@ -14,7 +14,10 @@
 #include <RNG.h>
 
 #if !(MESHTASTIC_EXCLUDE_XEDDSA)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
 #include "XEdDSA.h"
+#pragma GCC diagnostic pop
 #include <Ed25519.h>
 
 #ifndef NUM_LIMBS_256BIT

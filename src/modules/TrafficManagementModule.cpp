@@ -1237,7 +1237,9 @@ int32_t TrafficManagementModule::runOnce()
     // Sweep cache and clear expired entries
     uint16_t activeEntries = 0;
     uint16_t expiredEntries = 0;
-    const uint32_t sweepStartMs = TrafficManagementModule::clockMs();
+#if MESHTASTIC_TRACE_LOGGING
+    [[maybe_unused]] const uint32_t sweepStartMs = TrafficManagementModule::clockMs();
+#endif
 
     for (uint16_t i = 0; i < cacheSize(); i++) {
         if (cache[i].node == 0)
@@ -1290,9 +1292,11 @@ int32_t TrafficManagementModule::runOnce()
         }
     }
 
+#if MESHTASTIC_TRACE_LOGGING
     TM_LOG_TRACE("Maintenance: %u active, %u expired, %u/%u slots, %lums elapsed", activeEntries, expiredEntries,
                  static_cast<unsigned>(activeEntries), static_cast<unsigned>(cacheSize()),
                  static_cast<unsigned long>(TrafficManagementModule::clockMs() - sweepStartMs));
+#endif
 
 #endif // TRAFFIC_MANAGEMENT_CACHE_SIZE > 0
 

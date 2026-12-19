@@ -867,7 +867,6 @@ void NotificationRenderer::drawNotificationBox(OLEDDisplay *display, OLEDDisplay
                 const int barSpacing = 2;
                 const int barHeightStep = 2;
                 const int gap = 6;
-                const int maxBarHeight = totalBars * barHeightStep;
 
                 int textWidth = display->getStringWidth(lineBuffer, strlen(lineBuffer), true);
                 int barsWidth = totalBars * barWidth + (totalBars - 1) * barSpacing + gap;
@@ -884,6 +883,7 @@ void NotificationRenderer::drawNotificationBox(OLEDDisplay *display, OLEDDisplay
                 int baseY = lineY + effectiveLineHeight - 1;
 #if GRAPHICS_TFT_COLORING_ENABLED
                 if (graphics::bannerSignalBars > 0) {
+                    const int maxBarHeight = totalBars * barHeightStep;
                     uint16_t signalBarsColor = TFTPalette::Medium;
                     if (graphics::bannerSignalBars <= 1) {
                         signalBarsColor = TFTPalette::Bad;

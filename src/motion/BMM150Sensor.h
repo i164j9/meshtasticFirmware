@@ -7,7 +7,11 @@
 #if !defined(ARCH_STM32WL) && !MESHTASTIC_EXCLUDE_I2C && __has_include(<DFRobot_BMM150.h>)
 
 #include "Fusion/Fusion.h"
+#pragma push_macro("NO_DATA")
+#undef NO_DATA
 #include <DFRobot_BMM150.h>
+#undef NO_DATA
+#pragma pop_macro("NO_DATA")
 
 // The I2C address of the Accelerometer (if found) from main.cpp
 extern ScanI2C::DeviceAddress accelerometer_found;

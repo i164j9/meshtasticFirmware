@@ -5,10 +5,33 @@
   "files.insertFinalNewline": false,
   "files.trimFinalNewlines": false,
   "cmake.configureOnOpen": false,
+  "cmake.configureOnEdit": false,
+  "cmake.automaticReconfigure": false,
+  "cmake.autoDetectSourceDirectory": false,
+  "cmake.enableAutomaticKitScan": false,
+  "stm32cube-ide-build-cmake.intellisense.enableAutomaticConfiguration": false,
   "[cpp]": {
     "editor.defaultFormatter": "trunk.io"
   },
   "[powershell]": {
     "editor.defaultFormatter": "ms-vscode.powershell"
-  }
+  },
+  "idf.currentSetup": "/home/dev/.espressif/v6.1-beta1/esp-idf",
+  "idf.port": "/dev/ttyUSB0",
+  "clangd.enable": false,
+  "C_Cpp.intelliSenseEngine": "disabled",
+  "stm32cube-ide-clangd.enable": true,
+  "stm32cube-ide-clangd.arguments": ["--query-driver=**"],
+  "idf.openOcdConfigs": ["board/esp32s2-kaluga-1.cfg"],
+  "idf.customExtraVars": {
+    "OPENOCD_SCRIPTS": "C:\\Users\\audio\\.espressif\\tools\\openocd-esp32\\v0.11.0-esp32-20221026/openocd-esp32/share/openocd/scripts",
+    "IDF_CCACHE_ENABLE": "1",
+    "ESP_ROM_ELF_DIR": "C:\\Users\\audio\\.espressif\\tools\\esp-rom-elfs\\20220823/"
+  },
+  "clangd.path": "/home/dev/.espressif/tools/esp-clangd/esp-21.1.3_20260408/esp-clangd/bin/clangd",
+  "clangd.arguments": [
+    "--background-index",
+    "--query-driver=**",
+    "--compile-commands-dir=/home/dev/lora32s3/firmware/build"
+  ]
 }
