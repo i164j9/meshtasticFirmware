@@ -1,4 +1,5 @@
 .pio
+/.gitignore.optional
 pio
 .pio-docker
 pio.tar
